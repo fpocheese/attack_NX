@@ -63,6 +63,8 @@ def load_initial_state(npz_path: str | Path) -> dict:
             "gamma": gamma,
             "initial_target": int(data["def_initial_target"][i, 0]) if "def_initial_target" in data.files else None,
             "assigned_target": int(data["def_assigned_target"][i, 0]) if "def_assigned_target" in data.files else None,
+            "lock_mode": int(data["def_lmode"][i, 0]) if "def_lmode" in data.files else None,
+            "locked_target": int(data["def_ltgt"][i, 0]) if "def_ltgt" in data.files else None,
         })
     return state
 
@@ -193,6 +195,20 @@ def apply_initial_state(raw_env, state: dict) -> None:
                     policy.set_initial_target(int(target_idx), target)
                 except TypeError:
                     policy.set_initial_target(int(target_idx), raw_env.offensives, raw_env.defensives, raw_env.hvt)
+            locked_target = item.get("locked_target")
+            lock_mode = item.get("lock_mode")
+            if lock_mode is not None and hasattr(policy, "lock_mode"):
+                policy.lock_mode = int(lock_mode)
+                if hasattr(policy, "engagement_state"):
+                    policy.engagement_state = int(lock_mode)
+            if locked_target is not None and 0 <= int(locked_target) < len(raw_env.offensives):
+                target = raw_env.offensives[int(locked_target)]
+                if getattr(policy, "lock_mode", None) == getattr(policy, "STATE_LOCKED", 2):
+                    policy.current_locked_target_idx = int(locked_target)
+                    policy.target = target
+                    policy.has_ever_locked = True
+                    if hasattr(policy, "_update_known_position"):
+                        policy._update_known_position(target)
 
     raw_env.current_step = 0
     _refresh_episode_caches(raw_env)
